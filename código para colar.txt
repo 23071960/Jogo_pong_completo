@@ -1,0 +1,358 @@
+// ============================================
+// JOGO PONG COM SONS - LAYOUT CORRIGIDO
+// ============================================
+
+// Variáveis da Bolinha
+let xBolinha = 300;
+let yBolinha = 200;
+let diametro = 15;
+let raio = diametro / 2;
+let velocidadeXBolinha = 5;
+let velocidadeYBolinha = 5;
+
+// Variáveis das Raquetes
+let xRaquete = 20;
+let yRaquete = 150;
+let raqueteComprimento = 10;
+let raqueteAltura = 90;
+
+let xRaqueteOponente = 570;
+let yRaqueteOponente = 150;
+let velocidadeYOponente;
+let margemErro = 0;
+
+// Placar
+let meusPontos = 0;
+let pontosDoOponente = 0;
+let pontosMaximos = 30;
+let jogoTerminado = false;
+let vencedor = "";
+
+// VARIÁVEIS DE SOM
+let somRaquete;
+let somParede;
+let somBorda;
+
+let tocouSomParedeEsquerda = false;
+let tocouSomParedeDireita = false;
+
+function preload() {
+  // Carregue arquivos de som aqui se tiver:
+  // somRaquete = loadSound('raquete.mp3');
+  // somParede = loadSound('parede.mp3');
+  // somBorda = loadSound('borda.mp3');
+}
+
+function setup() {
+  createCanvas(600, 400);
+  textFont('Arial');
+  
+  // Sons sintetizados se não houver arquivos
+  if (typeof somRaquete === 'undefined') {
+    somRaquete = new p5.Oscillator();
+    somRaquete.setType('sine');
+    somRaquete.freq(400);
+    somRaquete.amp(0);
+    somRaquete.start();
+    
+    somParede = new p5.Oscillator();
+    somParede.setType('triangle');
+    somParede.freq(200);
+    somParede.amp(0);
+    somParede.start();
+    
+    somBorda = new p5.Oscillator();
+    somBorda.setType('square');
+    somBorda.freq(600);
+    somBorda.amp(0);
+    somBorda.start();
+  }
+}
+
+function draw() {
+  background(0);
+  
+  if (jogoTerminado) {
+    mostraTelaVitoria();
+    return;
+  }
+  
+  mostraBolinha();
+  movimentaBolinha();
+  verificaColisaoBordas();
+  
+  mostraRaquete(xRaquete, yRaquete);
+  movimentaMinhaRaquete();
+  
+  mostraRaquete(xRaqueteOponente, yRaqueteOponente);
+  movimentaRaqueteOponente();
+  
+  verificaColisaoRaquete(xRaquete, yRaquete, "jogador");
+  verificaColisaoRaquete(xRaqueteOponente, yRaqueteOponente, "oponente");
+  
+  incluiPlacar();
+  
+  // Linha do meio decorativa
+  stroke(255, 100);
+  strokeWeight(1);
+  line(width / 2, 0, width / 2, height);
+}
+
+// ============================================
+// FUNÇÕES DE SOM
+// ============================================
+
+function tocarSomRaquete() {
+  if (somRaquete && somRaquete.isLoaded && somRaquete.isLoaded()) {
+    somRaquete.play();
+  } else if (somRaquete && somRaquete.amp) {
+    somRaquete.amp(0.3, 0.01);
+    somRaquete.amp(0, 0.1);
+  }
+}
+
+function tocarSomParede() {
+  if (somParede && somParede.isLoaded && somParede.isLoaded()) {
+    somParede.play();
+  } else if (somParede && somParede.amp) {
+    somParede.amp(0.5, 0.01);
+    somParede.amp(0, 0.3);
+  }
+}
+
+function tocarSomBorda() {
+  if (somBorda && somBorda.isLoaded && somBorda.isLoaded()) {
+    somBorda.play();
+  } else if (somBorda && somBorda.amp) {
+    somBorda.amp(0.2, 0.01);
+    somBorda.amp(0, 0.05);
+  }
+}
+
+// ============================================
+// BOLINHA
+// ============================================
+
+function mostraBolinha() {
+  noStroke();
+  fill(255);
+  circle(xBolinha, yBolinha, diametro);
+}
+
+function movimentaBolinha() {
+  xBolinha += velocidadeXBolinha;
+  yBolinha += velocidadeYBolinha;
+}
+
+function verificaColisaoBordas() {
+  // Borda SUPERIOR
+  if (yBolinha - raio <= 0) {
+    yBolinha = raio;
+    velocidadeYBolinha = abs(velocidadeYBolinha);
+    tocarSomBorda();
+  }
+  
+  // Borda INFERIOR
+  else if (yBolinha + raio >= height) {
+    yBolinha = height - raio;
+    velocidadeYBolinha = -abs(velocidadeYBolinha);
+    tocarSomBorda();
+  }
+  
+  // Borda ESQUERDA = PONTO PARA OPONENTE!
+  if (xBolinha - raio <= 0) {
+    xBolinha = raio;
+    velocidadeXBolinha = abs(velocidadeXBolinha);
+    
+    if (!tocouSomParedeEsquerda) {
+      tocarSomParede();
+      tocouSomParedeEsquerda = true;
+    }
+    
+    pontosDoOponente++;
+    verificaFimDeJogo();
+    background(50, 0, 0);
+  } else {
+    tocouSomParedeEsquerda = false;
+  }
+  
+  // Borda DIREITA = PONTO PARA JOGADOR!
+  if (xBolinha + raio >= width) {
+    xBolinha = width - raio;
+    velocidadeXBolinha = -abs(velocidadeXBolinha);
+    
+    if (!tocouSomParedeDireita) {
+      tocarSomParede();
+      tocouSomParedeDireita = true;
+    }
+    
+    meusPontos++;
+    verificaFimDeJogo();
+    background(0, 50, 0);
+  } else {
+    tocouSomParedeDireita = false;
+  }
+}
+
+// ============================================
+// RAQUETES
+// ============================================
+
+function mostraRaquete(x, y) {
+  noStroke();
+  fill(255, 140, 0);
+  rect(x, y, raqueteComprimento, raqueteAltura, 5);
+}
+
+function movimentaMinhaRaquete() {
+  if (keyIsDown(87)) { // W = cima
+    yRaquete -= 10;
+  }
+  if (keyIsDown(83)) { // S = baixo
+    yRaquete += 10;
+  }
+  yRaquete = constrain(yRaquete, 0, height - raqueteAltura);
+}
+
+// ============================================
+// IA DO OPONENTE
+// ============================================
+
+function movimentaRaqueteOponente() {
+  calculaMargemErro();
+  
+  let centro = yRaqueteOponente + raqueteAltura / 2;
+  
+  if (centro < yBolinha - margemErro) {
+    yRaqueteOponente += velocidadeYOponente;
+  } else if (centro > yBolinha + margemErro) {
+    yRaqueteOponente -= velocidadeYOponente;
+  }
+  
+  yRaqueteOponente = constrain(yRaqueteOponente, 0, height - raqueteAltura);
+}
+
+function calculaMargemErro() {
+  velocidadeYOponente = 4;
+  let diff = meusPontos - pontosDoOponente;
+  
+  if (diff >= 3) {
+    margemErro = random(40, 70);
+    velocidadeYOponente = 3;
+  } else if (diff >= 0) {
+    margemErro = random(20, 50);
+    velocidadeYOponente = 4;
+  } else {
+    margemErro = random(5, 25);
+    velocidadeYOponente = 5;
+  }
+  
+  if (random(1) < 0.1) margemErro = random(60, 100);
+}
+
+// ============================================
+// COLISÃO COM RAQUETES
+// ============================================
+
+function verificaColisaoRaquete(x, y, tipo) {
+  if (tipo === "jogador" && velocidadeXBolinha > 0) return;
+  if (tipo === "oponente" && velocidadeXBolinha < 0) return;
+  
+  if (xBolinha + raio > x && 
+      xBolinha - raio < x + raqueteComprimento &&
+      yBolinha + raio > y && 
+      yBolinha - raio < y + raqueteAltura) {
+    
+    tocarSomRaquete();
+    
+    if (tipo === "jogador") {
+      xBolinha = x + raqueteComprimento + raio + 1;
+    } else {
+      xBolinha = x - raio - 1;
+    }
+    
+    velocidadeXBolinha *= -1;
+    
+    let centroRaquete = y + raqueteAltura / 2;
+    let diff = yBolinha - centroRaquete;
+    velocidadeYBolinha += diff * 0.1;
+    velocidadeYBolinha = constrain(velocidadeYBolinha, -8, 8);
+    
+    let velTotal = sqrt(velocidadeXBolinha**2 + velocidadeYBolinha**2);
+    if (velTotal < 15) {
+      velocidadeXBolinha *= 1.02;
+      velocidadeYBolinha *= 1.02;
+    }
+  }
+}
+
+// ============================================
+// PLACAR - LAYOUT CORRIGIDO
+// ============================================
+
+function incluiPlacar() {
+  textAlign(CENTER);
+  
+  // Nomes ACIMA dos números
+  textSize(14);
+  fill(150);
+  text("VOCÊ", 150, 35);
+  text("CPU", 450, 35);
+  
+  // Números do placar ABAIXO dos nomes
+  textSize(32);
+  fill(255);
+  text(meusPontos, 150, 65);
+  text(pontosDoOponente, 450, 65);
+}
+
+function verificaFimDeJogo() {
+  if (meusPontos >= pontosMaximos) {
+    vencedor = "VOCÊ";
+    jogoTerminado = true;
+  } else if (pontosDoOponente >= pontosMaximos) {
+    vencedor = "COMPUTADOR";
+    jogoTerminado = true;
+  }
+}
+
+// ============================================
+// TELA FINAL
+// ============================================
+
+function mostraTelaVitoria() {
+  background(0);
+  textAlign(CENTER, CENTER);
+  
+  textSize(48);
+  fill(255, 215, 0);
+  text("FIM DE JOGO!", width/2, height/2 - 60);
+  
+  textSize(36);
+  fill(vencedor === "VOCÊ" ? color(0, 255, 0) : color(255, 0, 0));
+  text(vencedor + " VENCEU!", width/2, height/2);
+  
+  textSize(24);
+  fill(255);
+  text("Placar: " + meusPontos + " x " + pontosDoOponente, width/2, height/2 + 50);
+  
+  textSize(16);
+  fill(200);
+  text("Pressione ENTER para reiniciar", width/2, height/2 + 100);
+}
+
+function keyPressed() {
+  if (jogoTerminado && keyCode === ENTER) {
+    meusPontos = 0;
+    pontosDoOponente = 0;
+    jogoTerminado = false;
+    vencedor = "";
+    
+    xBolinha = width / 2;
+    yBolinha = height / 2;
+    let ang = random(-PI/4, PI/4);
+    let dir = random(1) > 0.5 ? 1 : -1;
+    velocidadeXBolinha = 5 * cos(ang) * dir;
+    velocidadeYBolinha = 5 * sin(ang);
+  }
+}
